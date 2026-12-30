@@ -8,10 +8,17 @@ from fastapi import FastAPI
 import secrets
 from fastapi import Header, HTTPException
 from pydantic import BaseModel, Field
+from fastapi.middleware.cors import CORSMiddleware
 
 OWNER_KEY = os.environ["OWNER_KEY"]
 
 app = FastAPI()
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://localhost:3000", "http://127.0.0.1:3000"],
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type", "X-API-Key"],
+)
 DB_URL = os.environ["DATABASE_URL"]
 
 @app.get("/availability")
@@ -127,3 +134,17 @@ def cancel_booking(booking_id: str, x_api_key: str = Header()):
             (no_of_units, no_of_units, stay_type_id, staydate))
 
     return {"booking_id": booking_id, "status": "cancelled"}
+
+@app.get("/stays")
+def stays():
+    sql = """
+        SELECT s.stay_type_name AS name,
+               s.stay_description AS description,
+               min(u.base_price) AS price
+        FROM staytype s
+        LEFT JOIN unit u ON u.stay_type_id = s.stay_type_id
+        GROUP BY s.stay_type_id, s.stay_type_name, s.stay_description
+        ORDER BY s.stay_type_id
+    """
+    with psycopg.connect(DB_URL, row_factory=dict_row) as conn:
+        return conn.execute(sql).fetchall()
